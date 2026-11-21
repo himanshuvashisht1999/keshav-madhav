@@ -1488,7 +1488,7 @@ class UnitAuthController extends Controller
         }
         $nextStages = ($unit->master_stage_id == self::STAGE_CUTTING) ? \App\Models\MasterProductStage::whereIn('id', [self::STAGE_PRINTING, self::STAGE_STITCHING])->get() : [];
 
-        // Photos from Product master > "3. Product Gallery & Photos" of this task's product.
+        // Photos from Product master > "2. Product Gallery & Photos" of this task's product.
         // Shown to cutting logins only; other stages get an empty list and see no change.
         $productPhotos = collect();
         if ((int) $unit->master_stage_id === self::STAGE_CUTTING && $orderProductSet && $orderProductSet->production_goods_id) {

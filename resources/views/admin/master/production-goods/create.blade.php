@@ -184,11 +184,47 @@
                 </div>
             </div>
 
-            <!-- 3. SIZE SETS & PRICING MATRIX (COMPACT ACCORDION / CARDS) -->
+            <!-- 3. PRODUCT GALLERY (COMPACT TABLE/GRID) -->
             <div class="hd-card">
                 <div class="hd-card-header">
                     <h3 class="hd-card-title text-primary">
-                        <i class="fas fa-layer-group"></i> 2. Size Sets & Pricing Matrix
+                        <i class="fas fa-images"></i> 2. Product Gallery & Photos
+                    </h3>
+                    <button type="button" class="btn-erp btn-erp-primary btn-sm add-product-image-btn">
+                        <i class="fas fa-plus mr-1"></i> Add photo
+                    </button>
+                </div>
+                <div class="hd-card-body p-2">
+                    <div id="product-images-container">
+                        <div class="product-image-row border rounded p-2 mb-1 bg-light">
+                            <div class="row align-items-center">
+                                <div class="col-md-5">
+                                    <input type="text" name="product_image_titles[]" class="form-control hd-input" placeholder="Photo Caption / Title (e.g. Front Photo, Back Photo)">
+                                </div>
+                                <div class="col-md-5">
+                                    <input type="file" name="product_images[]" class="form-control-file product-image-file-input" accept="image/*" style="font-size: 11px;">
+                                </div>
+                                <div class="col-md-1 text-center">
+                                    <div class="image-preview-box" style="display:none;">
+                                        <img src="" class="thumb-preview-mini">
+                                    </div>
+                                </div>
+                                <div class="col-md-1 text-right">
+                                    <button type="button" class="btn btn-xs text-danger remove-product-image-btn" title="Remove">
+                                        <i class="fas fa-trash-alt"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. SIZE SETS & PRICING MATRIX (COMPACT ACCORDION / CARDS) -->
+            <div class="hd-card">
+                <div class="hd-card-header">
+                    <h3 class="hd-card-title text-primary">
+                        <i class="fas fa-layer-group"></i> 3. Size Sets & Pricing Matrix
                     </h3>
                     <button type="button" class="btn-erp btn-erp-primary btn-sm add-size-set">
                         <i class="fas fa-plus mr-1"></i> Add size set
@@ -298,42 +334,6 @@
                                 <button type="button" class="btn btn-xs btn-outline-primary add-color-item font-weight-bold" data-set-index="0">
                                     <i class="fas fa-plus mr-1"></i> Add Color
                                 </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- 4. PRODUCT GALLERY (COMPACT TABLE/GRID) -->
-            <div class="hd-card">
-                <div class="hd-card-header">
-                    <h3 class="hd-card-title text-primary">
-                        <i class="fas fa-images"></i> 3. Product Gallery & Photos
-                    </h3>
-                    <button type="button" class="btn-erp btn-erp-primary btn-sm add-product-image-btn">
-                        <i class="fas fa-plus mr-1"></i> Add photo
-                    </button>
-                </div>
-                <div class="hd-card-body p-2">
-                    <div id="product-images-container">
-                        <div class="product-image-row border rounded p-2 mb-1 bg-light">
-                            <div class="row align-items-center">
-                                <div class="col-md-5">
-                                    <input type="text" name="product_image_titles[]" class="form-control hd-input" placeholder="Photo Caption / Title (e.g. Front Photo, Back Photo)">
-                                </div>
-                                <div class="col-md-5">
-                                    <input type="file" name="product_images[]" class="form-control-file product-image-file-input" accept="image/*" style="font-size: 11px;">
-                                </div>
-                                <div class="col-md-1 text-center">
-                                    <div class="image-preview-box" style="display:none;">
-                                        <img src="" class="thumb-preview-mini">
-                                    </div>
-                                </div>
-                                <div class="col-md-1 text-right">
-                                    <button type="button" class="btn btn-xs text-danger remove-product-image-btn" title="Remove">
-                                        <i class="fas fa-trash-alt"></i>
-                                    </button>
-                                </div>
                             </div>
                         </div>
                     </div>

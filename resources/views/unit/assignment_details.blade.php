@@ -108,7 +108,7 @@
         <div class="ad-note"><strong>Note:</strong> {{ $header['remark'] }}</div>
     @endif
 
-    {{-- Product master > "3. Product Gallery & Photos". Cutting logins only ($showProductPhotos); "No image" when the product has none. --}}
+    {{-- Product master > "2. Product Gallery & Photos". Cutting logins only ($showProductPhotos); "No image" when the product has none. --}}
     @if(!empty($showProductPhotos))
         @php $hasProductPhotos = !empty($productPhotos) && $productPhotos->count() > 0; @endphp
         <div class="xl-head">

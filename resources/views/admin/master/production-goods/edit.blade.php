@@ -191,11 +191,85 @@
                 </div>
             </div>
 
-            <!-- 3. SIZE SETS & PRICING MATRIX (COMPACT ACCORDION / CARDS) -->
+            <!-- 3. PRODUCT GALLERY (COMPACT TABLE/GRID) -->
             <div class="hd-card">
                 <div class="hd-card-header">
                     <h3 class="hd-card-title text-primary">
-                        <i class="fas fa-layer-group"></i> 2. Size Sets & Pricing Matrix
+                        <i class="fas fa-images"></i> 2. Product Gallery & Photos
+                    </h3>
+                    <button type="button" class="btn-erp btn-erp-primary btn-sm add-new-product-image-btn">
+                        <i class="fas fa-plus mr-1"></i> Add photo
+                    </button>
+                </div>
+                <div class="hd-card-body p-2">
+                    <div id="deleted-images-holder"></div>
+
+                    <!-- Existing Images -->
+                    @if($data->product_images && $data->product_images->count() > 0)
+                        <div class="mb-2" id="existing-product-images-container">
+                            <table class="table table-sm table-bordered mb-2" style="font-size: 11px;">
+                                <thead class="bg-light text-muted">
+                                    <tr>
+                                        <th style="width: 50px;">Preview</th>
+                                        <th style="width: 45%;">Caption / Title</th>
+                                        <th style="width: 45%;">Replace Photo</th>
+                                        <th style="width: 40px; text-align: center;"></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach($data->product_images as $img)
+                                        <tr class="existing-image-row" id="existing-image-{{ $img->id }}">
+                                            <td class="text-center p-1">
+                                                <a href="{{ $img->image }}" target="_blank" title="View Full Photo">
+                                                    <img src="{{ $img->image }}" class="thumb-preview-card">
+                                                </a>
+                                            </td>
+                                            <td>
+                                                <input type="text" name="existing_image_titles[{{ $img->id }}]" class="form-control hd-input" value="{{ $img->title }}" placeholder="e.g. Front Photo">
+                                            </td>
+                                            <td>
+                                                <input type="file" name="existing_images[{{ $img->id }}]" class="form-control-file existing-image-file-input" accept="image/*" style="font-size: 11px;">
+                                            </td>
+                                            <td class="text-center">
+                                                <button type="button" class="btn btn-xs text-danger remove-existing-image-btn p-0" data-id="{{ $img->id }}" title="Delete">
+                                                    <i class="fas fa-trash-alt" style="font-size: 13px;"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+
+                    <!-- New Images Container -->
+                    <div id="new-product-images-container">
+                        @if(!$data->product_images || $data->product_images->count() == 0)
+                            <div class="new-product-image-row border rounded p-2 mb-1 bg-light">
+                                <div class="row align-items-center">
+                                    <div class="col-md-5">
+                                        <input type="text" name="new_product_image_titles[]" class="form-control hd-input" placeholder="Photo Caption / Title">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <input type="file" name="new_product_images[]" class="form-control-file new-product-image-file-input" accept="image/*" style="font-size: 11px;">
+                                    </div>
+                                    <div class="col-md-1 text-right">
+                                        <button type="button" class="btn btn-xs text-danger remove-new-product-image-btn" title="Remove">
+                                            <i class="fas fa-trash-alt"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        @endif
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. SIZE SETS & PRICING MATRIX (COMPACT ACCORDION / CARDS) -->
+            <div class="hd-card">
+                <div class="hd-card-header">
+                    <h3 class="hd-card-title text-primary">
+                        <i class="fas fa-layer-group"></i> 3. Size Sets & Pricing Matrix
                     </h3>
                     <button type="button" class="btn-erp btn-erp-primary btn-sm add-size-set">
                         <i class="fas fa-plus mr-1"></i> Add size set
@@ -405,80 +479,6 @@
                             </button>
                         </div>
                     @endforelse
-                </div>
-            </div>
-
-            <!-- 4. PRODUCT GALLERY (COMPACT TABLE/GRID) -->
-            <div class="hd-card">
-                <div class="hd-card-header">
-                    <h3 class="hd-card-title text-primary">
-                        <i class="fas fa-images"></i> 3. Product Gallery & Photos
-                    </h3>
-                    <button type="button" class="btn-erp btn-erp-primary btn-sm add-new-product-image-btn">
-                        <i class="fas fa-plus mr-1"></i> Add photo
-                    </button>
-                </div>
-                <div class="hd-card-body p-2">
-                    <div id="deleted-images-holder"></div>
-
-                    <!-- Existing Images -->
-                    @if($data->product_images && $data->product_images->count() > 0)
-                        <div class="mb-2" id="existing-product-images-container">
-                            <table class="table table-sm table-bordered mb-2" style="font-size: 11px;">
-                                <thead class="bg-light text-muted">
-                                    <tr>
-                                        <th style="width: 50px;">Preview</th>
-                                        <th style="width: 45%;">Caption / Title</th>
-                                        <th style="width: 45%;">Replace Photo</th>
-                                        <th style="width: 40px; text-align: center;"></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach($data->product_images as $img)
-                                        <tr class="existing-image-row" id="existing-image-{{ $img->id }}">
-                                            <td class="text-center p-1">
-                                                <a href="{{ $img->image }}" target="_blank" title="View Full Photo">
-                                                    <img src="{{ $img->image }}" class="thumb-preview-card">
-                                                </a>
-                                            </td>
-                                            <td>
-                                                <input type="text" name="existing_image_titles[{{ $img->id }}]" class="form-control hd-input" value="{{ $img->title }}" placeholder="e.g. Front Photo">
-                                            </td>
-                                            <td>
-                                                <input type="file" name="existing_images[{{ $img->id }}]" class="form-control-file existing-image-file-input" accept="image/*" style="font-size: 11px;">
-                                            </td>
-                                            <td class="text-center">
-                                                <button type="button" class="btn btn-xs text-danger remove-existing-image-btn p-0" data-id="{{ $img->id }}" title="Delete">
-                                                    <i class="fas fa-trash-alt" style="font-size: 13px;"></i>
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        </div>
-                    @endif
-
-                    <!-- New Images Container -->
-                    <div id="new-product-images-container">
-                        @if(!$data->product_images || $data->product_images->count() == 0)
-                            <div class="new-product-image-row border rounded p-2 mb-1 bg-light">
-                                <div class="row align-items-center">
-                                    <div class="col-md-5">
-                                        <input type="text" name="new_product_image_titles[]" class="form-control hd-input" placeholder="Photo Caption / Title">
-                                    </div>
-                                    <div class="col-md-6">
-                                        <input type="file" name="new_product_images[]" class="form-control-file new-product-image-file-input" accept="image/*" style="font-size: 11px;">
-                                    </div>
-                                    <div class="col-md-1 text-right">
-                                        <button type="button" class="btn btn-xs text-danger remove-new-product-image-btn" title="Remove">
-                                            <i class="fas fa-trash-alt"></i>
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        @endif
-                    </div>
                 </div>
             </div>
 
