@@ -73,6 +73,41 @@
                             </select>
                         </div>
 
+                        {{-- Assign Date range: the day the lot was given to the unit (the Assign Date column) --}}
+                        <div class="col-md-3 mt-3">
+                            <label class="erp-form-label">Assign Date From</label>
+                            <input type="date" name="assign_from" value="{{ request('assign_from') }}" class="form-control">
+                        </div>
+                        <div class="col-md-3 mt-3">
+                            <label class="erp-form-label">Assign Date To</label>
+                            <input type="date" name="assign_to" value="{{ request('assign_to') }}" class="form-control">
+                        </div>
+
+                        {{-- product filters: the same ones as the sample catalog page, without Warehouse --}}
+                        @php
+                            $productFilterLabels = [
+                                'brand_id'          => ['Brand', 'All Brands'],
+                                'fitting_id'        => ['Fitting', 'All Fittings'],
+                                'pattern_id'        => ['Pattern', 'All Patterns'],
+                                'series_id'         => ['Series', 'All Series'],
+                                'design_number'     => ['Design No', 'All Designs'],
+                                'size_set'          => ['Size Set', 'All Size Sets'],
+                                'product_nature_id' => ['Product Nature', 'All Product Natures'],
+                                'fabric_type_id'    => ['Fabric Type', 'All Fabric Types'],
+                            ];
+                        @endphp
+                        @foreach($productFilterLabels as $field => $filter)
+                            <div class="col-md-3 mt-3">
+                                <label class="erp-form-label">{{ $filter[0] }}</label>
+                                <select name="{{ $field }}" id="{{ $field }}" class="form-control select2">
+                                    <option value="">{{ $filter[1] }}</option>
+                                    @foreach($productFilters[$field] as $value => $text)
+                                        <option value="{{ $value }}" {{ (string) request($field) === (string) $value ? 'selected' : '' }}>{{ $text }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        @endforeach
+
                         <div class="col-md-12 mt-3 d-flex justify-content-between align-items-center">
                             <div class="d-flex" style="gap: 8px;">
                                 <button type="submit" class="btn-erp btn-erp-primary">
@@ -121,6 +156,7 @@
                                     <th>Design Number</th>
                                     <th>Size Set</th>
                                     <th class="text-center">Season</th>
+                                    <th>Assign Date</th>
                                     <th class="text-right">Pending Quantity</th>
                                 </tr>
                             </thead>

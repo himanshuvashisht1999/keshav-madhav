@@ -1081,7 +1081,9 @@ class UnitAuthController extends Controller
                 }
             }
 
-            $assignments = $ass1->merge($ass2)->merge($ass3)->sortByDesc('created_at');
+            // toBase(): these are rows of three different tables. Merging Eloquent collections keeps one row per
+            // id, so a task from Cutting / Godam was hidden whenever a Printing task had the same id number.
+            $assignments = $ass1->toBase()->merge($ass2)->merge($ass3)->sortByDesc('created_at');
         }
 
         $assignments->each(function($item) use ($unit) {
@@ -1368,8 +1370,9 @@ class UnitAuthController extends Controller
         $ass2 = $ass2Query->get()->map(function ($item) { $item->transaction_type = 'printing'; return $item; });
         $ass3 = $ass3Query->get()->map(function ($item) { $item->transaction_type = 'printing_to_stitching'; return $item; });
         
-        $transactions = $ass1->merge($ass2)->merge($ass3);
-        
+        // toBase(): rows of three different tables must not replace each other when their id numbers match
+        $transactions = $ass1->toBase()->merge($ass2)->merge($ass3);
+
         if ($transactions->isEmpty()) {
             abort(404, 'Slip assignments not found.');
         }

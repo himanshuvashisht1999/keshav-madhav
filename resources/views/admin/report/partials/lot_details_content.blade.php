@@ -276,6 +276,7 @@
                                         <div class="metric" style="text-align: center;">Rolls<strong>{{ $currentRolls->count() }}</strong></div>
                                         <div class="metric" style="text-align: right;">Meters<strong>{{ $currentRolls->sum('meter') }}</strong></div>
                                     </div>
+                                    @include('admin.report.partials.lot_session_slip', ['slip' => ($session_slips ?? [])['lot'][$lot->id] ?? null])
                                 </div>
                             @endforeach
                         @endif
@@ -312,6 +313,7 @@
                                         <div class="metric" style="text-align: left;">Date<strong>{{ \Carbon\Carbon::parse($printing->production_datetime)->format('d M Y') }}</strong></div>
                                         <div class="metric" style="text-align: right;">Pieces<strong>{{ $printing->quantity }}</strong></div>
                                     </div>
+                                    @include('admin.report.partials.lot_session_slip', ['slip' => ($session_slips ?? [])['printing'][$printing->id] ?? null])
                                 </div>
                             @endforeach
                         @endif
@@ -363,6 +365,7 @@
                                         <div class="metric" style="text-align: left;">Date<strong>{{ \Carbon\Carbon::parse($transaction->production_datetime)->format('d M Y') }}</strong></div>
                                         <div class="metric" style="text-align: right;">Pieces<strong>{{ $transaction->quantity }}</strong></div>
                                     </div>
+                                    @include('admin.report.partials.lot_session_slip', ['slip' => ($session_slips ?? [])[$txType][$transaction->id] ?? null])
                                 </div>
                             @endforeach
                         @endif
@@ -395,11 +398,42 @@
                                         <div class="metric" style="text-align: {{ $loop->odd ? 'left' : 'right' }};">{{ $label }}<strong>{{ $value }}</strong></div>
                                     @endforeach
                                 </div>
+                                @include('admin.report.partials.lot_session_slip', ['slip' => ($session_slips ?? [])['packing'][$packing->id] ?? null])
                             </div>
                         @endforeach
 
                     </div>
                 </div>
+
+                {{-- ================= CUTTING MASTER PHOTOS (slip photos the cutting unit sent from the worker app > Send Slip) ================= --}}
+                @if(isset($cutting_photos))
+                    <!-- cutting photos -->
+                    <div class="section mt-4">
+                        <div class="section-title">Cutting master photos ({{ $cutting_photos->count() }})</div>
+                        @if($cutting_photos->count() === 0)
+                            <div class="text-muted" style="background: #fff; border: 1px dashed #d1d5db; border-radius: 8px; padding: 18px; text-align: center; font-size: 13px;">
+                                <i class="fas fa-image mr-1"></i> No image
+                            </div>
+                        @endif
+                        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px;">
+                            @foreach($cutting_photos as $photo)
+                                <div style="background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px; text-align: center;">
+                                    <a href="{{ $photo->photo_url }}" target="_blank" title="View full photo"
+                                        style="display: flex; align-items: center; justify-content: center; height: 180px; background: #f8fafc; border-radius: 4px; color: #9ca3af; font-size: 12px;">
+                                        <img src="{{ $photo->photo_url }}" alt="Cutting slip photo" loading="lazy" style="width: 100%; height: 180px; object-fit: contain;"
+                                            onerror="this.onerror=null; var a=this.parentNode; a.removeAttribute('href'); a.removeAttribute('title'); a.innerHTML='Photo file not found';">
+                                    </a>
+                                    <div class="text-muted" style="font-size: 11px; margin-top: 6px;">
+                                        <strong class="text-dark">{{ $photo->sent_by ?? '-' }}</strong><br>
+                                        {{ $photo->purpose }}<br>
+                                        {{ $photo->sent_at ? $photo->sent_at->format('d M Y, h:i A') : '' }}
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                    <!-- /cutting photos -->
+                @endif
 
                 {{-- ================= STITCHING PHOTOS (sent from the worker app > Lot Photo) ================= --}}
                 @if(isset($lot_photos))

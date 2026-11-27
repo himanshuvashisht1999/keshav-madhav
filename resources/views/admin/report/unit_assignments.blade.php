@@ -212,7 +212,13 @@
                                     <td class="text-center">{!! seasonBadges(array_filter([$item->season_name ?? null])) !!}</td>
                                     <td class="text-right font-weight-bold">{{ $assignedVal }} pcs</td>
                                     <td class="text-right font-weight-bold text-success">{{ $receivedVal }} pcs</td>
-                                    <td class="text-right font-weight-bold text-danger">{{ $pendingVal }} pcs</td>
+                                    <td class="text-right font-weight-bold text-danger">
+                                        {{ $pendingVal }} pcs
+                                        @if(!empty($item->closed_short))
+                                            {{-- the cutting master pressed Task Complete (worker app) with these pieces left uncut --}}
+                                            <div class="small text-muted font-weight-normal">Not cut, task closed</div>
+                                        @endif
+                                    </td>
                                     <td>{{ $item->start_time ? $item->start_time->format('d M Y') : '-' }}</td>
                                     <td>{{ $item->end_time ? $item->end_time->format('d M Y') : '-' }}</td>
                                     <td>{{ $item->estimated_time ? $item->estimated_time->format('d M Y') : '-' }}</td>

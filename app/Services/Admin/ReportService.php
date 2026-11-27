@@ -678,7 +678,12 @@ class ReportService
             }
             $movesByLot = $moves->groupBy(fn($m) => self::lotKey($m->lot_no));
 
-            $lots->each(function ($lot) use ($allStages, $stageNames, $facts, $movesByLot) {
+            // processed_by holds the id of the admin who digitised the move: show the name, not the number
+            $adminIds = $moves->pluck('processed_by')->map(fn($id) => (int) $id)->filter()->unique()->values();
+            $adminNames = $adminIds->isEmpty() ? collect() : \App\Models\User::whereIn('id', $adminIds->all())->get()
+                ->mapWithKeys(fn($u) => [$u->id => trim($u->name, ' .')]);
+
+            $lots->each(function ($lot) use ($allStages, $stageNames, $facts, $movesByLot, $adminNames) {
                 $f = $facts[self::lotKey($lot->lot_no)];
                 $lotMoves = ($movesByLot[self::lotKey($lot->lot_no)] ?? collect())
                     ->filter(fn($m) => (int) $m->from_stage_id !== (int) $m->to_stage_id); // unit to unit inside one stage is not a stage move
@@ -719,7 +724,7 @@ class ReportService
                         'to_stage' => (object) ['name' => $stageNames[$m->to_stage_id] ?? '-'],
                         'quantity' => $m->quantity,
                         'remarks' => $m->remarks,
-                        'processed_by' => $m->processed_by,
+                        'processed_by' => ((int) $m->processed_by && $adminNames->has((int) $m->processed_by)) ? $adminNames[(int) $m->processed_by] : $m->processed_by,
                     ])->values();
             });
 
@@ -2312,6 +2317,76 @@ class ReportService
         ];
     }
 
+    /**
+     * Lot details page: for every production session of the lot (the array lotDetails() returns), the slip photo
+     * its unit person sent from the worker app (Send Slip) and the admin who digitised it. Read only.
+     * Returns [type][session id] => object(photo_url, sent_by, sent_at, admin, digitised_at); the types are the
+     * delete-session ones (lot, printing, transfer, printing_stitching, godam) plus packing.
+     * The admin comes from the roll rows (cutting), packing_mains.created_by (packing) or the move's processed_by.
+     * Hand-slip moves saved before 27 Nov 2026 never stored it, so their admin is null ("Not recorded").
+     */
+    public function lotSessionSlips(array $data): array
+    {
+        $sessions = []; // each: [type, session id, slip id, admin id, digitised at, what the slip was for]
+        $move = fn($tx) => ($tx->from_stage?->name ?? '-') . ' to ' . ($tx->to_stage?->name ?? '-');
+
+        foreach ($data['lots'] ?? [] as $lot) {
+            $roll = collect($data['rolls'] ?? [])->firstWhere('order_lot_id', $lot->id);
+            $sessions[] = ['lot', $lot->id, $lot->production_slip_digitization_id, $roll->created_by ?? null, $lot->created_at, 'Cutting'];
+        }
+        foreach ($data['printings'] ?? [] as $tx) {
+            $sessions[] = ['printing', $tx->id, $tx->production_slip_digitization_id, $tx->created_by ?: $tx->processed_by, $tx->created_at, $move($tx)];
+        }
+        foreach ($data['stage_transactions'] ?? [] as $tx) {
+            $type = $tx instanceof \App\Models\OrderPrintingToStichingTransaction ? 'printing_stitching'
+                : ($tx instanceof \App\Models\OrderGodamStageTransaction ? 'godam' : 'transfer');
+            $sessions[] = [$type, $tx->id, $tx->production_slip_digitization_id, $tx->created_by ?: $tx->processed_by, $tx->created_at, $move($tx)];
+        }
+        $packingIds = collect($data['packings'] ?? [])->pluck('id')->filter()->values();
+        if ($packingIds->isNotEmpty()) {
+            foreach (\App\Models\PackingMain::whereIn('id', $packingIds->all())->get(['id', 'slip_id', 'created_by', 'created_at']) as $main) {
+                $sessions[] = ['packing', $main->id, $main->slip_id, $main->created_by, $main->created_at, 'Packing'];
+            }
+        }
+
+        $slipIds = collect($sessions)->pluck(2)->filter()->unique()->values();
+        $slips = $slipIds->isEmpty() ? collect() : \App\Models\ProductionSlipDigitization::with('getUnitMaster')
+            ->whereIn('id', $slipIds->all())->get()->keyBy('id');
+        $adminIds = collect($sessions)->pluck(3)->map(fn($id) => (int) $id)->filter()->unique()->values();
+        $admins = $adminIds->isEmpty() ? collect() : \App\Models\User::whereIn('id', $adminIds->all())->get()->keyBy('id');
+
+        $out = [];
+        foreach ($sessions as [$type, $id, $slipId, $adminId, $digitisedAt, $purpose]) {
+            $slip = $slipId ? $slips->get($slipId) : null;
+            $admin = (int) $adminId ? $admins->get((int) $adminId) : null;
+            $unitName = trim((string) ($slip?->getUnitMaster?->name ?? ''));
+            $out[$type][$id] = (object) [
+                'photo_url' => ($slip && $slip->slip_file) ? asset('assets/production_slips/' . $slip->slip_file) : null,
+                'sent_by' => ($unitName !== '' && strtoupper($unitName) !== 'NULL') ? $unitName : null,
+                'sent_at' => $slip?->created_at,
+                'admin' => $admin ? (trim($admin->name, ' .') ?: null) : null,
+                'digitised_at' => $digitisedAt ? Carbon::parse($digitisedAt) : null,
+                'slip_id' => $slip?->id,
+                'slip_stage_id' => $slip?->from_stage_id, // the stage of the unit that sent the photo
+                'purpose' => $purpose,
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Lot details page: the slip photos the cutting master sent for this lot (the cutting slip and the slips
+     * with which Cutting sent the lot on), one per slip, oldest first. Takes lotSessionSlips()'s result.
+     */
+    public function lotCuttingPhotos(array $sessionSlips): \Illuminate\Support\Collection
+    {
+        return collect($sessionSlips)->flatMap(fn($byId) => array_values($byId))
+            ->filter(fn($s) => (int) $s->slip_stage_id === 3 && $s->photo_url) // 3 = Cutting stage
+            ->unique('slip_id')
+            ->sortBy(fn($s) => $s->sent_at ? $s->sent_at->timestamp : 0)
+            ->values();
+    }
+
     public function lot_numbers()
     {
         $lots = \App\Models\FabricRollAssigning::query()
@@ -2589,9 +2664,12 @@ class ReportService
                 $item->order_type = ucfirst($item->orderMain->order_type ?? '-');
                 
                 $isClosed = ($item->is_closed_for_unit == 1);
+                // Cutting may cut fewer or more pieces than assigned; the cutting master finishes the task with
+                // "Task Complete" in the worker app. A closed task is Done even when pieces were left uncut.
+                $item->closed_short = $isClosed && $pendingQty > 0;
 
                 // Status Logic
-                if ($pendingQty <= 0) {
+                if ($pendingQty <= 0 || $isClosed) {
                     $item->status_text = 'Done';
                     $item->status_class = 'success';
                     $endTime = $item->complete_date ?? $item->updated_at;
@@ -2622,6 +2700,7 @@ class ReportService
                 $item->size_set_name = $item->productSet->size_set_name ?? '-';
                 $item->stage_master_unit = $item->cutting_master;
                 $item->start_time = $item->start_date ? \Carbon\Carbon::parse($item->start_date) : $item->created_at;
+                $item->assign_date = $item->start_time ? \Carbon\Carbon::parse($item->start_time) : null; // day the order was given to the cutting master
                 $item->end_time = ($isClosed || $pendingQty <= 0)
                     ? ($item->complete_date ? \Carbon\Carbon::parse($item->complete_date) : $item->updated_at)
                     : null;
@@ -2730,7 +2809,9 @@ class ReportService
                 return $item;
             });
 
-            $allTransactions = $results1->merge($results2)->merge($results3);
+            // toBase(): these are rows of three different tables. Merging Eloquent collections keeps one row per
+            // id, so a stage move was silently dropped whenever a printing move had the same id number.
+            $allTransactions = $results1->toBase()->merge($results2)->merge($results3);
 
             $groupedAssignments = [];
             
@@ -2911,6 +2992,14 @@ class ReportService
                 $itemReworkPendingQty = $isItemRework ? min((float)$pendingQty, $itemRemQty) : 0;
 
                 $groupKey = $item->lot_no . '_' . $t_stage_id . '_' . $item->sub_stage_id_to;
+                // Assign date: the day the lot was given to this unit = the Production Date chosen while digitising
+                // the slip that sent it. A lot given in several batches keeps the first of those dates.
+                $assignedAt = \Carbon\Carbon::parse($item->production_datetime ?: ($item->start_date ?: $item->created_at));
+                if (!isset($groupedAssignments[$groupKey])) {
+                    $item->assign_date = $assignedAt;
+                } elseif (empty($groupedAssignments[$groupKey]->assign_date) || $assignedAt->lt($groupedAssignments[$groupKey]->assign_date)) {
+                    $groupedAssignments[$groupKey]->assign_date = $assignedAt;
+                }
                 if (!isset($groupedAssignments[$groupKey])) {
                     $item->assigned_qty = $assignedQty;
                     $item->pending_qty = $pendingQty;
@@ -2981,8 +3070,10 @@ class ReportService
         } // Close else {
 
         $assignments = $this->withSeasons($assignments, $request->get('product_season_id'));
+        $assignments = $this->withProductFilters($assignments, $request);
+        $assignments = $this->withAssignDateFilter($assignments, $request);
 
-        $stages = \App\Models\MasterProductStage::where('status', 1)->orderBy('sequence', 'asc')->get();
+        $stages =\App\Models\MasterProductStage::where('status', 1)->orderBy('sequence', 'asc')->get();
         // Return only unit persons for the selected stage, or all if none
         $unitsQuery = \App\Models\StageMasterUnit::with('masterStage')->where('status', 1);
         if ($stageId) {
@@ -3075,16 +3166,7 @@ class ReportService
      */
     private function withSeasons(array $items, $seasonFilter): array
     {
-        $setIdOf = function ($item) {
-            if ($item instanceof \App\Models\OrderCuttingStage) return $item->set_product_id;
-            if ($item instanceof \App\Models\OrderLot) return $item->order_products_set_id;
-            return null;
-        };
-        $lotNos = collect($items)->filter(fn($i) => $setIdOf($i) === null && !empty($i->lot_no))->pluck('lot_no')->unique()->values();
-        $setOfLot = $lotNos->isEmpty() ? collect() : \DB::table('order_lots')->whereIn('lot_no', $lotNos->all())
-            ->whereNotNull('order_products_set_id')->orderBy('id')->pluck('order_products_set_id', 'lot_no');
-
-        $setIdFor = fn($item) => $setIdOf($item) ?? (!empty($item->lot_no) ? $setOfLot->get($item->lot_no) : null);
+        $setIdFor = $this->orderSetIdResolver($items);
 
         $setIds = collect($items)->map($setIdFor)->filter()->unique()->values();
         $seasonOfSet = $setIds->isEmpty() ? collect() : \DB::table('order_products_sets as s')
@@ -3104,6 +3186,154 @@ class ReportService
         return array_values(array_filter($items, fn($item) => $seasonFilter === 'none'
             ? $item->season_id === null
             : (int) $item->season_id === (int) $seasonFilter));
+    }
+
+    /**
+     * Gives, for any Unit Assignments task, the id of its order set (order line): a cutting task's own set,
+     * a lot row's set, or for stage / printing / godam moves the set of their lot. One query for all the lots.
+     */
+    private function orderSetIdResolver(array $items): \Closure
+    {
+        $setIdOf = function ($item) {
+            if ($item instanceof \App\Models\OrderCuttingStage) return $item->set_product_id;
+            if ($item instanceof \App\Models\OrderLot) return $item->order_products_set_id;
+            return null;
+        };
+        $lotNos = collect($items)->filter(fn($i) => $setIdOf($i) === null && !empty($i->lot_no))->pluck('lot_no')->unique()->values();
+        $setOfLot = $lotNos->isEmpty() ? collect() : \DB::table('order_lots')->whereIn('lot_no', $lotNos->all())
+            ->whereNotNull('order_products_set_id')->orderBy('id')->pluck('order_products_set_id', 'lot_no');
+
+        return fn($item) => $setIdOf($item) ?? (!empty($item->lot_no) ? $setOfLot->get($item->lot_no) : null);
+    }
+
+    // Fitting / pattern of an order line (s) with its product (g): the line's own, or the product's when the line has none
+    private const LINE_FITTING_SQL = 'COALESCE(NULLIF(s.master_product_fitting_id, 0), g.master_product_fitting_id)';
+    private const LINE_PATTERN_SQL = 'COALESCE(NULLIF(s.master_design_pattern_id, 0), g.master_pattern_id)';
+
+    /**
+     * Product filters of the Stock Pending report (brand_id, fitting_id, pattern_id, series_id, design_number,
+     * size_set, product_nature_id, fabric_type_id). Only the tasks matching every chosen filter are kept;
+     * with none chosen the list is returned untouched.
+     * Design no and size set are matched on the text shown in the row (the order line's). Size set is matched
+     * by name, not id: several size sets share one name. Fitting and pattern are the order line's own, or the
+     * product's when the line has none. Brand, series, product nature and fabric type exist only on the product.
+     */
+    private function withProductFilters(array $items, Request $request): array
+    {
+        $textFields = ['design_number', 'size_set'];
+        $chosen = [];
+        foreach (['brand_id', 'fitting_id', 'pattern_id', 'series_id', 'design_number', 'size_set', 'product_nature_id', 'fabric_type_id'] as $field) {
+            $value = $request->get($field);
+            if (is_scalar($value) && trim((string) $value) !== '') {
+                $chosen[$field] = trim((string) $value);
+            }
+        }
+        if (empty($chosen) || empty($items)) {
+            return $items;
+        }
+
+        $setIdFor = $this->orderSetIdResolver($items);
+        $setIds = collect($items)->map($setIdFor)->filter()->unique()->values();
+        $sets = collect();
+        foreach ($setIds->chunk(1000) as $idChunk) {
+            $sets = $sets->union(\DB::table('order_products_sets as s')
+                ->leftJoin('production_goods as g', 'g.id', '=', 's.production_goods_id')
+                ->leftJoin('master_size_measurements as m', 'm.id', '=', 's.set_size')
+                ->whereIn('s.id', $idChunk->all())
+                ->get([
+                    's.id',
+                    's.design_number',
+                    'm.name as size_set',
+                    'g.brand_id',
+                    'g.master_series_id as series_id',
+                    'g.product_nature_id',
+                    'g.fabric_type_id',
+                    \DB::raw(self::LINE_FITTING_SQL . ' as fitting_id'),
+                    \DB::raw(self::LINE_PATTERN_SQL . ' as pattern_id'),
+                ])->keyBy('id'));
+        }
+
+        return array_values(array_filter($items, function ($item) use ($setIdFor, $sets, $chosen, $textFields) {
+            $setId = $setIdFor($item);
+            $set = $setId ? $sets->get($setId) : null;
+            if (!$set) {
+                return false; // no order line found for the task, so it cannot match a product filter
+            }
+            foreach ($chosen as $field => $value) {
+                $actual = $set->{$field};
+                if (in_array($field, $textFields, true)) {
+                    if (strcasecmp(trim((string) $actual), $value) !== 0) return false;
+                } elseif ($actual === null || (string) (int) $actual !== $value) {
+                    return false;
+                }
+            }
+            return true;
+        }));
+    }
+
+    /**
+     * Stock Pending "Assign Date" range (assign_from / assign_to, Y-m-d, either one may be empty): keeps the
+     * tasks whose assign date (->assign_date, set where the rows are built) falls inside the range.
+     * With no date chosen the list is returned untouched; a task without an assign date never matches a range.
+     */
+    private function withAssignDateFilter(array $items, Request $request): array
+    {
+        $day = function ($value) {
+            $value = is_scalar($value) ? trim((string) $value) : '';
+            if ($value === '') return null;
+            try {
+                return \Carbon\Carbon::parse($value)->format('Y-m-d');
+            } catch (\Throwable $e) {
+                return null; // not a date: ignored
+            }
+        };
+        // rows kept in the 5-minute Stock Pending cache from before this column existed: use the row's own date
+        foreach ($items as $item) {
+            if (empty($item->assign_date) && ($own = ($item->production_datetime ?? null) ?: ($item->start_date ?? null))) {
+                $item->assign_date = \Carbon\Carbon::parse($own);
+            }
+        }
+
+        $from = $day($request->get('assign_from'));
+        $to = $day($request->get('assign_to'));
+        if (!$from && !$to) {
+            return $items;
+        }
+
+        return array_values(array_filter($items, function ($item) use ($from, $to) {
+            if (empty($item->assign_date)) {
+                return false;
+            }
+            $assigned = \Carbon\Carbon::parse($item->assign_date)->format('Y-m-d');
+            return (!$from || $assigned >= $from) && (!$to || $assigned <= $to);
+        }));
+    }
+
+    /**
+     * Choices of the Stock Pending product filters, each a [value => text] list sorted by text.
+     * Only values that order lines really have are listed (the series master has 650+ names, about 60 are on
+     * orders), so every choice can match rows; a switched-off master still on an order line is listed too.
+     */
+    public function stockPendingFilterOptions(): array
+    {
+        $lines = fn() => \DB::table('order_products_sets as s')->leftJoin('production_goods as g', 'g.id', '=', 's.production_goods_id');
+        $named = function (string $idSql, string $table) use ($lines) {
+            $ids = $lines()->selectRaw($idSql . ' as v')->distinct()->pluck('v')->filter()->all();
+            return \DB::table($table)->whereIn('id', $ids)->orderBy('name')->pluck('name', 'id');
+        };
+        $texts = fn($values) => $values->map(fn($v) => trim((string) $v))->filter(fn($v) => $v !== '')
+            ->unique(fn($v) => strtolower($v))->sort(fn($a, $b) => strnatcasecmp($a, $b))->mapWithKeys(fn($v) => [$v => $v]);
+
+        return [
+            'brand_id' => $named('g.brand_id', 'brands'),
+            'fitting_id' => $named(self::LINE_FITTING_SQL, 'master_product_fittings'),
+            'pattern_id' => $named(self::LINE_PATTERN_SQL, 'master_design_patterns'),
+            'series_id' => $named('g.master_series_id', 'master_series'),
+            'design_number' => $texts($lines()->distinct()->pluck('s.design_number')),
+            'size_set' => $texts($lines()->join('master_size_measurements as m', 'm.id', '=', 's.set_size')->distinct()->pluck('m.name')),
+            'product_nature_id' => $named('g.product_nature_id', 'product_natures'),
+            'fabric_type_id' => $named('g.fabric_type_id', 'fabric_types'),
+        ];
     }
 
     public function closeUnitAssignment($type, $id)

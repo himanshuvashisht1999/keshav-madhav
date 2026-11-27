@@ -256,7 +256,13 @@
                             </td>
 
                             <td>
-                                {{ $slip->created_at->format('d M Y') }}
+                                {{-- the Production Date chosen while digitising (what the date filter uses); upload day shown small when it differs --}}
+                                {{ $slip->date_text ?? $slip->created_at->format('d M Y') }}
+                                @if(empty($slip->production_dates))
+                                    <div class="small text-muted">Upload date</div>
+                                @elseif(!$slip->production_dates[0]->isSameDay($slip->created_at) || !$slip->production_dates[1]->isSameDay($slip->created_at))
+                                    <div class="small text-muted">Uploaded {{ $slip->created_at->format('d M Y') }}</div>
+                                @endif
                             </td>
 
                             <td>

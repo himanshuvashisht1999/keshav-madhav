@@ -593,6 +593,10 @@ class ReportController extends Controller
         $response['master_stages'] = $this->service->master_stages();
         // photos sent by Stitching from the worker app (Lot Photo); the admin can delete any of them
         $response['lot_photos'] = app(\App\Services\LotPhotoService::class)->forLot($response['data']['lot_no'] ?? $request->lot_no);
+        // each session's slip photo (sent by its unit person) and the admin who digitised it
+        $response['session_slips'] = $this->service->lotSessionSlips($response['data']);
+        // the cutting master's own slip photos, shown together above the Stitching photos
+        $response['cutting_photos'] = $this->service->lotCuttingPhotos($response['session_slips']);
         // dd($response['data']);
         return view('admin.report.lot_details', $response);
     }
@@ -689,6 +693,9 @@ class ReportController extends Controller
 
         // choices of the Season filter (the service keeps only the rows of the chosen product_season_id)
         $response['seasons'] = \App\Models\ProductSeason::where('status', '!=', 3)->orderBy('name')->get();
+
+        // choices of the product filters (the sample catalog page's filters, without Warehouse)
+        $response['productFilters'] = $this->service->stockPendingFilterOptions();
 
         return view('admin.report.stock_pending', $response);
     }

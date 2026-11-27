@@ -2648,6 +2648,7 @@ class OrderDigitalizationService
                     'remaining_quantity' => $totalMoved,
                     'production_datetime' => $request->production_datetime,
                     'production_slip_digitization_id' => $slip->id,
+                    'processed_by' => auth()->id(), // the admin who digitised the slip (shown on the lot details page)
                     'status' => 1,
                     'type' => $movement_type,
                     'start_date' => $pTime,
@@ -2682,6 +2683,7 @@ class OrderDigitalizationService
                     'remaining_quantity' => $totalMoved,
                     'production_datetime' => $request->production_datetime,
                     'production_slip_digitization_id' => $slip->id,
+                    'processed_by' => auth()->id(), // the admin who digitised the slip (shown on the lot details page)
                     'status' => 1,
                     'type' => $movement_type,
                     'start_date' => $pTime,
@@ -2714,6 +2716,7 @@ class OrderDigitalizationService
                     'remaining_quantity' => $totalMoved,
                     'production_datetime' => $request->production_datetime,
                     'production_slip_digitization_id' => $slip->id,
+                    'processed_by' => auth()->id(), // the admin who digitised the slip (shown on the lot details page)
                     'status' => 1,
                     'type' => $movement_type,
                     'start_date' => $pTime,
@@ -2749,6 +2752,7 @@ class OrderDigitalizationService
                     'remaining_quantity' => $totalMoved,
                     'production_datetime' => $request->production_datetime,
                     'production_slip_digitization_id' => $slip->id,
+                    'processed_by' => auth()->id(), // the admin who digitised the slip (shown on the lot details page)
                     'status' => 1,
                     'type' => $movement_type,
                     'start_date' => $pTime,

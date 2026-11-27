@@ -1498,6 +1498,7 @@ class PackingService
                     'remarks' => $txRemarks,
                     'production_datetime' => now(),
                     'production_slip_digitization_id' => $slipId,
+                    'processed_by' => auth()->id(), // the admin who sent the pieces back (shown on the lot details page)
                     'status' => 1,
                     'type' => 'rework'
                 ]);

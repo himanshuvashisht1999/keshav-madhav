@@ -113,6 +113,8 @@ class SlipReportService
         $this->prefetchLots($slips->getCollection());
         $slips->getCollection()->transform(function ($slip) {
             $slip->computed_data = $this->aggregateSlipEntriesSummary($slip);
+            $slip->production_dates = $this->slipProductionDates($slip); // null = no entry yet
+            $slip->date_text = $this->slipDateText($slip);
             return $slip;
         });
 
@@ -139,6 +141,55 @@ class SlipReportService
             ->values();
 
         return compact('slips', 'kpis', 'stages', 'units', 'designs');
+    }
+
+    /**
+     * A slip's entries (lots cut, moves, packing) and the column holding the "Production Date & Time" the admin
+     * chose while digitising each of them. The date filter and the Date column use these, not the upload time.
+     */
+    protected const ENTRY_DATE_COLUMNS = [
+        'orderLots' => 'production_datetime',
+        'orderStageTransaction' => 'production_datetime',
+        'orderPrintingStageTransaction' => 'production_datetime',
+        'orderPrintingToStichingTransaction' => 'production_datetime',
+        'orderGodamStageTransaction' => 'production_datetime',
+        'packingMain' => 'packing_date',
+    ];
+
+    /**
+     * First and last production date chosen while digitising the slip's entries, as [Carbon, Carbon] (the same
+     * day for most slips), or null when the slip has no entry. Reads the relations slipQuery() already loads.
+     */
+    public function slipProductionDates(ProductionSlipDigitization $slip): ?array
+    {
+        $dates = [];
+        foreach (self::ENTRY_DATE_COLUMNS as $relation => $column) {
+            $rows = $slip->{$relation};
+            $rows = $rows instanceof \Illuminate\Support\Collection ? $rows->all() : ($rows ? [$rows] : []);
+            foreach ($rows as $row) {
+                if (!empty($row->{$column})) {
+                    $dates[] = \Carbon\Carbon::parse($row->{$column});
+                }
+            }
+        }
+        if (empty($dates)) {
+            return null;
+        }
+        usort($dates, fn($a, $b) => $a->timestamp <=> $b->timestamp);
+        return [$dates[0], $dates[count($dates) - 1]];
+    }
+
+    /**
+     * Text of the Date column: the chosen production day ("first to last" when the entries were dated on
+     * different days), or the upload day for a slip without entries.
+     */
+    public function slipDateText(ProductionSlipDigitization $slip, string $format = 'd M Y'): string
+    {
+        $dates = $this->slipProductionDates($slip);
+        if (!$dates) {
+            return $slip->created_at->format($format);
+        }
+        return $dates[0]->isSameDay($dates[1]) ? $dates[0]->format($format) : $dates[0]->format($format) . ' to ' . $dates[1]->format($format);
     }
 
     /**
@@ -172,18 +223,35 @@ class SlipReportService
         ->where('status', '!=', 3)
         ->orderBy('id', 'desc');
 
-        // Filter: Date Range / Single Date
+        // Filter: Date Range / Single Date - on the "Production Date & Time" chosen while digitising:
+        // a slip matches when any of its entries is dated in the range. A slip that has no entry
+        // (pending, or its entries were removed) has no chosen date, so its upload date is used.
+        [$from, $to] = [null, null];
         if ($request->filled('start_date') && $request->filled('end_date')) {
-            $query->whereBetween('created_at', [
-                $request->start_date . ' 00:00:00',
-                $request->end_date . ' 23:59:59'
-            ]);
+            [$from, $to] = [$request->start_date . ' 00:00:00', $request->end_date . ' 23:59:59'];
         } elseif ($request->filled('date')) {
-            $query->whereDate('created_at', $request->date);
+            [$from, $to] = [$request->date . ' 00:00:00', $request->date . ' 23:59:59'];
         } elseif ($request->filled('start_date')) {
-            $query->whereDate('created_at', '>=', $request->start_date);
+            $from = $request->start_date . ' 00:00:00';
         } elseif ($request->filled('end_date')) {
-            $query->whereDate('created_at', '<=', $request->end_date);
+            $to = $request->end_date . ' 23:59:59';
+        }
+        if ($from || $to) {
+            $inRange = function ($q, $column) use ($from, $to) {
+                if ($from) $q->where($column, '>=', $from);
+                if ($to) $q->where($column, '<=', $to);
+            };
+            $query->where(function ($q) use ($inRange) {
+                foreach (self::ENTRY_DATE_COLUMNS as $relation => $column) {
+                    $q->orWhereHas($relation, fn($entry) => $inRange($entry, $column));
+                }
+                $q->orWhere(function ($noEntry) use ($inRange) {
+                    foreach (array_keys(self::ENTRY_DATE_COLUMNS) as $relation) {
+                        $noEntry->whereDoesntHave($relation);
+                    }
+                    $inRange($noEntry, 'created_at');
+                });
+            });
         }
 
         // Filter: From Stage
@@ -1025,7 +1093,7 @@ class SlipReportService
 
             $sheet->setCellValue('A' . $row, '#' . $slip->id);
             $sheet->setCellValue('B' . $row, $slip->bill_number ?? '-');
-            $sheet->setCellValue('C' . $row, $slip->created_at->format('d M, Y'));
+            $sheet->setCellValue('C' . $row, $this->slipDateText($slip, 'd M, Y')); // production date chosen while digitising
             $sheet->setCellValue('D' . $row, $fromStageText);
             $sheet->setCellValue('E' . $row, $toStageText);
             $sheet->setCellValue('F' . $row, $lotText);

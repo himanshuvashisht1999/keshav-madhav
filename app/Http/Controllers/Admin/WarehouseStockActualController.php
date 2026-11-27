@@ -20,7 +20,9 @@ class WarehouseStockActualController extends Controller
             ->orderByRaw('CAST(IFNULL(NULLIF(order_priority, ""), "9999") AS UNSIGNED) ASC')
             ->orderBy('name', 'asc')
             ->get();
-        $defaultStoreroomId = $storerooms->first() ? $storerooms->first()->id : '';
+        // K-43 opens by default; if it is ever renamed or switched off, the first warehouse opens instead.
+        $defaultStoreroom = $storerooms->first(fn ($s) => strcasecmp(trim($s->name), 'K-43') === 0) ?? $storerooms->first();
+        $defaultStoreroomId = $defaultStoreroom ? $defaultStoreroom->id : '';
 
         // Master records for filters
         $size_sets = \App\Models\MasterSizeMeasurement::all();

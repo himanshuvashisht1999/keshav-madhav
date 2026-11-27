@@ -8,6 +8,7 @@
             <th>Design No</th>
             <th>Size Set</th>
             <th>Season</th>
+            <th>Assign Date</th>
             <th>Pending Quantity</th>
         </tr>
     </thead>
@@ -35,13 +36,14 @@
                 <td>{{ $item->design_number ?? '-' }}</td>
                 <td>{{ $item->size_set_name ?? '-' }}</td>
                 <td>{{ $item->season_name ?? '-' }}</td>
+                <td>{{ !empty($item->assign_date) ? \Carbon\Carbon::parse($item->assign_date)->format('d M Y') : '-' }}</td>
                 <td>{{ $qty }}</td>
             </tr>
         @endforeach
     </tbody>
     <tfoot>
         <tr>
-            <td colspan="7">Grand Total:</td>
+            <td colspan="8">Grand Total:</td>
             <td>{{ $totalPending }}</td>
         </tr>
     </tfoot>
